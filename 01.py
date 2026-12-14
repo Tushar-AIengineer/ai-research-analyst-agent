@@ -264,7 +264,7 @@ Research Findings:
 
 
 
-def human_reviewer_node_2(state : State) -> dict:
+def human_reviewer_2_node(state : State) -> dict:
     """Pause the workflow and present the combined research
 analysis to the human for review.
 
@@ -336,3 +336,47 @@ Approved Research Analysis:
     result = chain.invoke({"result":state["research_analyst"]})
     return {"final_report":result}
 
+
+from langgraph.graph import StateGraph , END , START
+# create the graph
+graph = StateGraph(State)
+
+# add the nodes to your graph
+graph.add_node("research_topic",research_topic_node)
+graph.add_node("human_reviewer",human_reviewer_node)
+graph.add_node("Reasearcher_1",Reasearcher_1_node)
+graph.add_node("Reasearcher_2",Reasearcher_2_node)
+graph.add_node("Reasearcher_3",Reasearcher_3_node)
+graph.add_node("combine_research",combine_research_node)
+graph.add_node("human_reviewer_2",human_reviewer_2_node)
+graph.add_node("final_result",final_result_node)
+
+
+# # add the edges
+# graph.add_edge(START,"research_topic")
+# graph.add_conditional_edges(
+#     "research_topic"
+# )
+
+
+# graph.add_conditional_edges(
+#     "classifier",route_query
+# )
+
+
+
+
+
+
+
+
+# from langgraph.graph import StateGraph , START , END 
+
+# #create the graph
+# graph = StateGraph(pipelinestate)
+
+# #add the nodes in our graph 
+
+# graph.add_node("editor",editor_node)
+# graph.add_node("scriptwriter",scriptwriter_node)
+# graph.add_node("translator",translator_node)
