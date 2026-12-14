@@ -30,13 +30,24 @@ llm = ChatGoogleGenerativeAI(model="gemini-3.7-flash")
 
 
 def research_topic_node (state : State) -> dict:
-    """extract the topic and give us some seacherch topic that i can further research"""
-
+    """Analyze the user's research topic and divide it into
+     exactly three specific and non-overlapping research subtopics.
+     """
     prompt=(
-        "you work is finalise the research topic because the user give a topic only"
-        "you can research buy using llm and give the final research topic"
-        "and the topic is"
-        f"text:\n{state["user_input"]}"
+       
+"""Analyze the user's research topic and divide it into exactly three
+clear, specific, and non-overlapping research subtopics.
+
+Each subtopic should cover a different aspect of the main topic.
+Make the subtopics suitable for independent web research.
+
+Return only the three subtopics as a numbered list.
+Do not provide explanations or additional commentary.
+
+User's research topic:
+{user_topic}
+"""
+
     )
     
     response = llm.invoke(prompt)
@@ -50,11 +61,20 @@ from langgraph.types import interrupt,Command
 from langgraph.checkpoint.memory import MemorySaver
 
 def human_reviewer_node(state : State) -> dict:
-    "pause the graph and wait for human to approve or give feedback"
+    """Pause the workflow and present the proposed research subtopics
+    to the human for review.
+
+    Wait for the human to either approve the research plan or provide
+    feedback for revising it."""
+
     human_response = interrupt({
         " final_research_input":state["final_research_input"],
-        "instruction": "Type 'approved' to accept, or type your feedback to request a rewrite."
-    })
+        "instruction": (
+         "Review the proposed research subtopics. "
+         "Type 'approved' to accept the research plan, "
+         "or provide feedback to request changes."
+        )
+        })
 
     response = human_response.strip()
 
@@ -79,57 +99,164 @@ from langchain_tavily import TavilySearch   # ya use nahi kiya ha is teacher na
 search = TavilySearch()
 
 def Reasearcher_1_node(state:State)->dict:
-    "you can research the topic given in final_research_topic"
+    """Research the first assigned subtopic using web search.
 
-    result = search.run(state["final_research_input"])
+    Focus on the background, fundamental concepts,
+     important facts, and basic understanding of the topic.
+     """
 
+    result = search.run(state["final_research_input"][0])
     prompt = ChatPromptTemplate.from_template(
-   """you are a helpful ai assistant give and simplify the news into clear bullet point {news}"""
-    )
+    """
+You are an expert web research analyst.
+
+Analyze the web search results for the assigned subtopic.
+
+Your responsibilities:
+- Identify the important facts and key information.
+- Explain fundamental concepts clearly.
+- Include relevant examples wherever available.
+- Organize findings into meaningful bullet points.
+- Preserve useful source URLs.
+
+Use only the information supported by the search results.
+Do not invent facts, statistics, or sources.
+
+Assigned Subtopic:
+{subtopic}
+
+Web Search Results:
+{news}
+"""
+)
+
     chain = prompt|llm|StrOutputParser()
 
-    final_result = chain.invoke({"news":result})
+    final_result = chain.invoke({
+        "subtopic": state["final_research_input"][0],
+        "news":result})
     
-    return {"research_results":final_result.content.strip()}
+    return {"search_results": [final_result]}
 
 
 
 def Reasearcher_2_node(state:State)->dict:
-    "you can research the topic given in final_research_topic"
+    """Research the second assigned subtopic using web search.
 
-    result = search.run(state["final_research_input"])
+Focus on recent developments, important updates,
+emerging trends, and real-world applications.
+"""
+    result = search.run(state["final_research_input"][1])
 
     prompt = ChatPromptTemplate.from_template(
-   """you are a helpful ai assistant give and simplify the news into clear bullet point {news}"""
-    )
+    """
+You are an expert research analyst specializing in
+recent developments and industry trends.
+
+Analyze the web search results for the assigned subtopic.
+
+Your responsibilities:
+- Identify recent developments and important updates.
+- Explain emerging trends and changes.
+- Highlight relevant real-world applications.
+- Include statistics only when supported by sources.
+- Organize findings into clear bullet points.
+- Preserve useful source URLs.
+
+Prioritize recent and reliable information.
+Do not invent facts, statistics, or sources.
+Clearly mention when information is uncertain.
+
+Assigned Subtopic:
+{subtopic}
+
+Web Search Results:
+{news}
+"""
+)
     chain = prompt|llm|StrOutputParser()
 
-    final_result = chain.invoke({"news":result})
+    final_result = chain.invoke({
+        "subtopic": state["final_research_input"][1],
+        "news":result})
     
-    return {"research_results":final_result.content.strip()}
-
+    return {"search_results": [final_result]}
 
 def Reasearcher_3_node(state:State)->dict:
-    "you can research the topic given in final_research_topic"
+    """Research the third assigned subtopic using web search.
 
-    result = search.run(state["final_research_input"])
+Focus on major challenges, limitations, risks,
+different perspectives, and possible solutions.
+"""
+    result = search.run(state["final_research_input"][2])
     
     prompt = ChatPromptTemplate.from_template(
-   """you are a helpful ai assistant give and simplify the news into clear bullet point {news}"""
-    )
+    """
+You are an expert research analyst.
+
+Analyze the web search results for the assigned subtopic.
+
+Your responsibilities:
+- Identify major challenges and limitations.
+- Explain potential risks and problems.
+- Present different perspectives and counterarguments.
+- Identify possible solutions and future considerations.
+- Organize findings into clear bullet points.
+- Preserve useful source URLs.
+
+Support important claims with available evidence.
+Do not invent facts, statistics, or sources.
+
+Assigned Subtopic:
+{subtopic}
+
+Web Search Results:
+{news}
+"""
+)
     chain = prompt|llm|StrOutputParser()
 
-    final_result = chain.invoke({"news":result})
+    final_result = chain.invoke({
+        "subtopic": state["final_research_input"][2],
+        "news":result})
     
-    return {"research_results":final_result.content.strip()}
-
+    return {"search_results": [final_result]}
 
 
 def combine_research_node(state:State)->dict:
-    "you are a research combine node"
+    """Combine the research findings collected from all three
+researcher nodes into one consolidated research analysis.
+
+Remove duplicate information, organize related findings,
+and preserve important facts and source references.
+"""    
     prompt = ChatPromptTemplate.from_template(
-        "you can combine the all three result and delet the same and summerize and give a look beautiful output  the raw result is{result}"
-    )
+    """
+You are an expert research analyst.
+
+Your task is to combine the findings from all three
+independent research agents into one comprehensive
+research analysis.
+
+Follow these instructions:
+
+1. Combine related information from all researchers.
+2. Remove duplicate and repetitive information.
+3. Organize findings under meaningful headings.
+4. Identify important facts, trends, and insights.
+5. Highlight conflicting information wherever found.
+6. Preserve relevant statistics and source URLs.
+7. Maintain factual accuracy and logical flow.
+
+Do not introduce unsupported information.
+Do not invent facts or references.
+
+Return a well-organized and readable research analysis.
+
+Research Findings:
+{result}
+"""
+)
     chain = prompt|llm|StrOutputParser()
     result = chain.invoke({"result":state["research_result"]})
 
@@ -137,11 +264,20 @@ def combine_research_node(state:State)->dict:
 
 
 
-def human_reviewer_node(state : State) -> dict:
-    "pause the graph and wait for human to approve or give feedback"
+def human_reviewer_node_2(state : State) -> dict:
+    """Pause the workflow and present the combined research
+analysis to the human for review.
+
+Wait for the human to approve the analysis
+or provide feedback before generating the final report.
+"""
     human_response = interrupt({
         "research_analyst":State["research_analyst"],
-        "instruction": "Type 'approved' to accept, or type your feedback to request a rewrite."
+        "instruction": (
+           "Review the combined research analysis carefully. "
+           "Type 'approved' to accept it, "
+            "or provide feedback if any changes are required."
+         )
       })
 
     response = human_response.strip()
@@ -159,10 +295,43 @@ def human_reviewer_node(state : State) -> dict:
         }
 
 def final_result_node(state:State)->dict:
-    "you are present to give the final ouptup"
+    """Generate a professional and well-structured final
+research report using the human-approved research analysis.
+"""
     prompt = ChatPromptTemplate.from_template(
-        """give me a good output for the research not add extra things to your side only mangage the info of this {result}"""
-    )
+    """
+You are a professional research report writer.
+
+Convert the provided approved research analysis into
+a comprehensive, professional, and well-structured
+research report.
+
+Organize the report using these sections:
+
+1. Research Title
+2. Executive Summary
+3. Introduction
+4. Key Findings
+5. Detailed Analysis
+6. Challenges and Limitations
+7. Conclusion
+8. References and Sources
+
+Instructions:
+- Use clear headings and subheadings.
+- Present important findings in bullet points.
+- Maintain a logical flow throughout the report.
+- Use professional and easy-to-understand language.
+- Preserve important facts and statistics.
+- Preserve the available source URLs.
+- Do not invent facts or references.
+- Do not add information that is not present
+  in the approved research analysis.
+
+Approved Research Analysis:
+{result}
+"""
+)
     chain = prompt|llm|StrOutputParser()
     result = chain.invoke({"result":state["research_analyst"]})
     return {"final_report":result}
