@@ -30,29 +30,35 @@ llm = ChatGoogleGenerativeAI(model="gemini-3.7-flash")
 
 
 def research_topic_node (state : State) -> dict:
-    """Analyze the user's research topic and divide it into
-     exactly three specific and non-overlapping research subtopics.
-     """
-    prompt=(
-       
-"""Analyze the user's research topic and divide it into exactly three
+    prompt = f"""
+Analyze the user's research topic and divide it into exactly three
 clear, specific, and non-overlapping research subtopics.
 
 Each subtopic should cover a different aspect of the main topic.
 Make the subtopics suitable for independent web research.
 
+If human feedback is provided, revise the research subtopics
+according to that feedback.
+
 Return only the three subtopics as a numbered list.
 Do not provide explanations or additional commentary.
 
 User's research topic:
-{user_topic}
+{state["user_topic"]}
+
+Human feedback:
+{state.get("review_feedback", "No feedback provided.")}
 """
 
-    )
-    
     response = llm.invoke(prompt)
 
-    return {"final_research_input" : response.content.strip()}
+    subtopics = [
+    line.strip().lstrip("0123456789.-) ")
+    for line in response.content.strip().splitlines()
+    if line.strip()
+    ]
+
+    return {"final_research_input": subtopics}
 
 
 
@@ -68,7 +74,7 @@ def human_reviewer_node(state : State) -> dict:
     feedback for revising it."""
 
     human_response = interrupt({
-        " final_research_input":state["final_research_input"],
+        "final_research_input":state["final_research_input"],
         "instruction": (
          "Review the proposed research subtopics. "
          "Type 'approved' to accept the research plan, "
@@ -224,43 +230,38 @@ Web Search Results:
 
 
 def combine_research_node(state:State)->dict:
-    """Combine the research findings collected from all three
-researcher nodes into one consolidated research analysis.
-
-Remove duplicate information, organize related findings,
-and preserve important facts and source references.
-"""    
     prompt = ChatPromptTemplate.from_template(
-    """
+"""
 You are an expert research analyst.
 
-Your task is to combine the findings from all three
-independent research agents into one comprehensive
-research analysis.
+Combine the findings from all three independent research agents.
 
 Follow these instructions:
+- Combine related information.
+- Remove duplicate information.
+- Organize findings under meaningful headings.
+- Preserve important facts and source URLs.
+- Do not introduce unsupported information.
 
-1. Combine related information from all researchers.
-2. Remove duplicate and repetitive information.
-3. Organize findings under meaningful headings.
-4. Identify important facts, trends, and insights.
-5. Highlight conflicting information wherever found.
-6. Preserve relevant statistics and source URLs.
-7. Maintain factual accuracy and logical flow.
-
-Do not introduce unsupported information.
-Do not invent facts or references.
-
-Return a well-organized and readable research analysis.
+If human feedback is provided, revise the combined research
+according to that feedback.
 
 Research Findings:
 {result}
+
+Human Feedback:
+{feedback}
 """
 )
-    chain = prompt|llm|StrOutputParser()
-    result = chain.invoke({"result":state["research_result"]})
 
-    return {"research_analyst":result.content.strip()}
+    chain = prompt | llm | StrOutputParser()
+
+    result = chain.invoke({
+    "result": state["search_results"],
+    "feedback": state.get("review_feedback_2", "No feedback provided.")
+     })
+
+    return {"research_analyst": result.strip()}
 
 
 
@@ -272,7 +273,7 @@ Wait for the human to approve the analysis
 or provide feedback before generating the final report.
 """
     human_response = interrupt({
-        "research_analyst":State["research_analyst"],
+        "research_analyst":state["research_analyst"],
         "instruction": (
            "Review the combined research analysis carefully. "
            "Type 'approved' to accept it, "
@@ -351,12 +352,40 @@ graph.add_node("combine_research",combine_research_node)
 graph.add_node("human_reviewer_2",human_reviewer_2_node)
 graph.add_node("final_result",final_result_node)
 
+def research_approval_router(state: State):
+    if state["human_approval"]:
+        return ["Reasearcher_1", "Reasearcher_2", "Reasearcher_3"]
+    else:
+        return "research_topic"
 
-# # add the edges
-# graph.add_edge(START,"research_topic")
-# graph.add_conditional_edges(
-#     "research_topic"
-# )
+    
+def research_approval_router_2(state: State):
+    if state["human_approval_2"]:
+        return "final_result"
+    else:
+        return "combine_research"
+    
+graph.add_edge(START, "research_topic")
+graph.add_edge("research_topic", "human_reviewer")
+
+graph.add_conditional_edges(
+    "human_reviewer",
+    research_approval_router
+)
+
+graph.add_edge("Reasearcher_1", "combine_research")
+graph.add_edge("Reasearcher_2", "combine_research")
+graph.add_edge("Reasearcher_3", "combine_research")
+
+graph.add_edge("combine_research", "human_reviewer_2")
+
+graph.add_conditional_edges(
+    "human_reviewer_2",
+    research_approval_router_2
+)
+
+graph.add_edge("final_result", END)
+
 
 
 # graph.add_conditional_edges(
@@ -364,19 +393,14 @@ graph.add_node("final_result",final_result_node)
 # )
 
 
+# graph.add_edge(START, "writer")
+# graph.add_edge("writer", "human_review")
 
-
-
-
-
-
-# from langgraph.graph import StateGraph , START , END 
-
-# #create the graph
-# graph = StateGraph(pipelinestate)
-
-# #add the nodes in our graph 
-
-# graph.add_node("editor",editor_node)
-# graph.add_node("scriptwriter",scriptwriter_node)
-# graph.add_node("translator",translator_node)
+# graph.add_conditional_edges(
+#     "human_review",
+#     should_stop_looping,
+#     {
+#         "writer": "writer",
+#         END: END,
+#     },
+# )
