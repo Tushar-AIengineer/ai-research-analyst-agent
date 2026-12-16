@@ -1,6 +1,6 @@
 from dotenv import load_dotenv
 load_dotenv()
-from rich import print
+# from rich import print
 import operator
 
 from typing import TypedDict,Annotated
@@ -51,10 +51,14 @@ Human feedback:
 """
 
     response = llm.invoke(prompt)
+    content = response.content[0]["text"]
+    print(response.content)
+    print(type(response.content))
 
     subtopics = [
     line.strip().lstrip("0123456789.-) ")
-    for line in response.content.strip().splitlines()
+    # for line in response.content.strip().splitlines()
+    for line in content.strip().splitlines()
     if line.strip()
     ]
 
@@ -387,6 +391,63 @@ graph.add_conditional_edges(
 graph.add_edge("final_result", END)
 
 
+# compile the graph
+memory = MemorySaver()
+
+app = graph.compile(checkpointer=memory)
+
+config = {
+    "configurable": {
+        "thread_id": "1"
+    }
+}
+
+
+
+response = app.invoke(
+    {
+        "user_topic": "Impact of Artificial Intelligence on the job market"
+    },
+    config=config
+)
+
+while "__interrupt__" in response:
+
+    interrupt_data = response["__interrupt__"][0].value
+
+    print("\nHuman Review:")
+    print(interrupt_data)
+
+    human_response = input("\nApprove or give feedback: ")
+
+    response = app.invoke(
+        Command(resume=human_response),
+        config=config
+    )
+
+print("\nFinal Research Report:")
+print(response["final_report"])
+
+
+# response = app.invoke(
+#     {
+#         "user_topic": "Impact of Artificial Intelligence on the job market"
+#     },
+#     config=config
+# )
+
+# print(response)
+
+# human_response = input("Approve or give feedback: ")
+
+# response = app.invoke(
+#     Command(resume=human_response),
+#     config=config
+# )
+
+# print("Second Review:")
+# print(response.get("__interrupt__"))
+
 
 # graph.add_conditional_edges(
 #     "classifier",route_query
@@ -404,3 +465,5 @@ graph.add_edge("final_result", END)
 #         END: END,
 #     },
 # )
+
+
